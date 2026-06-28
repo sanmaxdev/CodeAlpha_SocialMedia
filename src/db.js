@@ -33,6 +33,7 @@ db.exec(`
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     body       TEXT    NOT NULL DEFAULT '',
     image      TEXT    NOT NULL DEFAULT '',
+    images     TEXT    NOT NULL DEFAULT '[]',
     video      TEXT    NOT NULL DEFAULT '',
     repost_of  INTEGER REFERENCES posts(id) ON DELETE CASCADE,
     created_at TEXT    NOT NULL DEFAULT (datetime('now'))
@@ -102,6 +103,7 @@ ensureColumn('users', 'cover', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('users', 'location', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('users', 'website', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('posts', 'video', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('posts', 'images', "TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('posts', 'repost_of', 'INTEGER');
 
 module.exports = db;

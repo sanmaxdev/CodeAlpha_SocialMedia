@@ -27,7 +27,8 @@
 
   async function request(path, { method = 'GET', body, auth = false } = {}) {
     const headers = {};
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const hasBody = body !== undefined && body !== null;
+    if (hasBody) headers['Content-Type'] = 'application/json';
     if (auth && getToken()) headers['Authorization'] = 'Bearer ' + getToken();
 
     let res;
@@ -35,7 +36,7 @@
       res = await fetch('/api' + path, {
         method,
         headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body: hasBody ? JSON.stringify(body) : undefined,
       });
     } catch (e) {
       throw new Error('Could not reach the server.');

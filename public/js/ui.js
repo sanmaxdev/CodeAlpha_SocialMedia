@@ -35,8 +35,9 @@
     home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
     compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
-    heart: '<path d="M12 21s-7.5-4.6-10-9.2C.5 8.5 2 5 5.2 5 7 5 8.4 6 12 9c3.6-3 5-4 6.8-4C22 5 23.5 8.5 22 11.8 19.5 16.4 12 21 12 21z"/>',
-    comment: '<path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z"/>',
+    heart: '<path d="M20.8 5.6a5.4 5.4 0 0 0-7.7 0l-1.1 1.1-1.1-1.1a5.4 5.4 0 1 0-7.7 7.7l1.1 1.1 7.7 7.6 7.7-7.6 1.1-1.1a5.4 5.4 0 0 0 0-7.7z"/>',
+    comment: '<path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4.5 19.5l1.3-4.6A7.5 7.5 0 1 1 20 11.5z"/>',
+    send: '<path d="M21.5 2.5 11 13"/><path d="M21.5 2.5 15 21l-4-8-8-4z"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m21 16-4.5-4.5L7 21"/>',
     more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
     trash: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>',
@@ -116,7 +117,7 @@
     wireSearch();
     if (loggedIn) {
       wireAccount();
-      refreshBadges();
+      refreshBadges(active);
       initStream();
     }
   }
@@ -131,8 +132,10 @@
       el.hidden = true;
     }
   }
-  function refreshBadges() {
-    window.api.get('/notifications/unread', true).then((d) => setBadge('notif-badge', d.unread)).catch(() => {});
+  function refreshBadges(active) {
+    if (active !== 'notifications') {
+      window.api.get('/notifications/unread', true).then((d) => setBadge('notif-badge', d.unread)).catch(() => {});
+    }
     window.api.get('/messages/unread', true).then((d) => setBadge('msg-badge', d.unread)).catch(() => {});
   }
   function notifText(n) {
@@ -216,8 +219,8 @@
     let media = '';
     if (p.video) {
       media = `<div class="post-media"><video src="${esc(p.video)}" controls preload="metadata" playsinline></video></div>`;
-    } else if (p.image) {
-      media = `<a class="post-image" href="/post.html?id=${p.id}"><img src="${esc(p.image)}" alt="" loading="lazy" /></a>`;
+    } else if (p.images && p.images.length) {
+      media = galleryHtml(p.images, p.id);
     }
     return `
       <article class="post reveal" data-id="${p.id}">
@@ -233,23 +236,33 @@
         ${p.body ? `<p class="post-body">${linkify(esc(p.body))}</p>` : ''}
         ${media}
         <div class="post-actions">
-          <button class="act like js-like ${p.likedByMe ? 'on' : ''}" aria-label="Like">
-            ${icon('heart', 19, p.likedByMe ? 'currentColor' : 'none')}
-            <span class="like-count">${p.likeCount}</span>
+          <button class="act like js-like ${p.likedByMe ? 'on' : ''}" aria-label="Like" title="Like">
+            ${icon('heart', 18, p.likedByMe ? 'currentColor' : 'none')}
+            <span class="act-count like-count">${p.likeCount || ''}</span>
           </button>
-          <a class="act comment" href="/post.html?id=${p.id}" aria-label="Comment">
-            ${icon('comment', 19)} <span>${p.commentCount}</span>
+          <a class="act comment" href="/post.html?id=${p.id}" aria-label="Comment" title="Comment">
+            ${icon('comment', 18)}<span class="act-count">${p.commentCount || ''}</span>
           </a>
-          <button class="act repost js-repost ${p.repostedByMe ? 'on' : ''}" aria-label="Repost">
-            ${icon('repost', 19)} <span class="repost-count">${p.repostCount}</span>
+          <button class="act repost js-repost ${p.repostedByMe ? 'on' : ''}" aria-label="Repost" title="Repost">
+            ${icon('repost', 18)}<span class="act-count repost-count">${p.repostCount || ''}</span>
           </button>
-          <button class="act share js-share" aria-label="Share">${icon('share', 19)}</button>
+          <button class="act share js-share" aria-label="Share" title="Send to someone">${icon('send', 18)}</button>
         </div>
       </article>`;
   }
 
+  function galleryHtml(imgs, id) {
+    const items = imgs
+      .slice(0, 4)
+      .map((src) => `<a href="/post.html?id=${id}" class="g-item"><img src="${esc(src)}" alt="" loading="lazy" /></a>`)
+      .join('');
+    return `<div class="post-gallery" data-count="${Math.min(imgs.length, 4)}">${items}</div>`;
+  }
+
   function linkify(text) {
-    return text.replace(/@([a-zA-Z0-9_]{3,20})/g, '<a class="mention" style="color:var(--accent);font-weight:600" href="/profile.html?u=$1">@$1</a>');
+    return text
+      .replace(/(https?:\/\/[^\s<]+)/g, '<a class="ext-link" href="$1" target="_blank" rel="noopener">$1</a>')
+      .replace(/(^|[^/\w])@([a-zA-Z0-9_]{3,20})/g, '$1<a class="mention" href="/profile.html?u=$2">@$2</a>');
   }
 
   function initPostInteractions(container) {
@@ -296,14 +309,8 @@
 
       const shareBtn = e.target.closest('.js-share');
       if (shareBtn) {
-        const url = location.origin + '/post.html?id=' + id;
-        if (navigator.share) {
-          navigator.share({ title: 'Orbit', url }).catch(() => {});
-        } else if (navigator.clipboard) {
-          navigator.clipboard.writeText(url).then(() => toast('Link copied to clipboard')).catch(() => toast(url));
-        } else {
-          toast(url);
-        }
+        if (!window.api.isLoggedIn()) { location.href = '/login.html'; return; }
+        openShareModal(id);
         return;
       }
 
@@ -368,6 +375,11 @@
         btn.classList.toggle('btn-outline', profile.isFollowing);
         btn.classList.toggle('btn-primary', !profile.isFollowing);
         document.dispatchEvent(new CustomEvent('orbit:follow', { detail: { username, profile } }));
+        const sugRow = btn.closest('#suggestions .user-row');
+        if (sugRow && profile.isFollowing) {
+          sugRow.classList.add('leaving');
+          setTimeout(() => sugRow.remove(), 280);
+        }
       } catch (err) {
         toast(err.message, 'error');
       } finally {
@@ -394,6 +406,72 @@
       return false;
     }
     return true;
+  }
+
+  function openShareModal(postId) {
+    let modal = document.getElementById('share-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'share-modal';
+      modal.className = 'modal-overlay';
+      modal.innerHTML = `
+        <div class="modal-card" role="dialog" aria-modal="true" aria-label="Send post">
+          <div class="modal-head">
+            <h3>Send post</h3>
+            <button class="icon-btn js-close" aria-label="Close">${icon('x', 18)}</button>
+          </div>
+          <div class="modal-search">${icon('search', 16)}<input type="text" class="js-search" placeholder="Search people" autocomplete="off" /></div>
+          <div class="modal-list js-list"></div>
+        </div>`;
+      document.body.appendChild(modal);
+
+      const close = () => modal.classList.remove('open');
+      const list = modal.querySelector('.js-list');
+      const search = modal.querySelector('.js-search');
+
+      modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('.js-close')) close(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.classList.contains('open')) close(); });
+
+      const render = (users) => {
+        const people = users.filter((u) => !u.isMe);
+        if (!people.length) { list.innerHTML = '<p class="modal-empty">No people found</p>'; return; }
+        list.innerHTML = people
+          .map((u) => `<div class="share-row" data-username="${esc(u.username)}">
+            <div class="who">${avatarHtml(u, 40)}<div class="meta"><span class="name">${esc(u.name)}</span><span class="handle">@${esc(u.username)}</span></div></div>
+            <button class="btn btn-sm btn-primary js-send">Send</button>
+          </div>`).join('');
+      };
+      const load = async (q) => {
+        try {
+          const { users } = await window.api.get('/users' + (q ? '?search=' + encodeURIComponent(q) : ''), true);
+          render(users);
+        } catch (e) { list.innerHTML = '<p class="modal-empty">Could not load people</p>'; }
+      };
+      let t;
+      search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => load(search.value.trim()), 220); });
+      list.addEventListener('click', async (e) => {
+        const sendBtn = e.target.closest('.js-send');
+        if (!sendBtn) return;
+        const row = sendBtn.closest('.share-row');
+        const username = row.dataset.username;
+        sendBtn.disabled = true;
+        try {
+          await window.api.post('/messages/' + username, { body: location.origin + '/post.html?id=' + modal.dataset.postId }, true);
+          sendBtn.textContent = 'Sent';
+          sendBtn.classList.replace('btn-primary', 'btn-outline');
+          toast('Post sent to @' + username);
+        } catch (err) {
+          sendBtn.disabled = false;
+          toast(err.message, 'error');
+        }
+      });
+      modal._load = load;
+    }
+    modal.dataset.postId = postId;
+    modal.querySelector('.js-search').value = '';
+    modal.classList.add('open');
+    modal._load('');
+    setTimeout(() => modal.querySelector('.js-search').focus(), 60);
   }
 
   window.UI = {

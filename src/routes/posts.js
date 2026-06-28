@@ -30,16 +30,22 @@ router.get('/explore', optionalAuth, (req, res) => {
 
 router.post('/', requireAuth, (req, res) => {
   const body = (req.body.body || '').trim();
-  const image = (req.body.image || '').trim();
   const video = (req.body.video || '').trim();
-  if (!body && !image && !video) {
+  let images = Array.isArray(req.body.images)
+    ? req.body.images.filter((s) => typeof s === 'string' && s.trim()).slice(0, 4)
+    : [];
+  const legacyImage = (req.body.image || '').trim();
+  if (!images.length && legacyImage) images = [legacyImage];
+  if (video) images = [];
+
+  if (!body && !images.length && !video) {
     return res.status(400).json({ error: 'Write something or add a photo or video.' });
   }
   if (body.length > 500) return res.status(400).json({ error: 'Posts are limited to 500 characters.' });
 
   const info = db
-    .prepare('INSERT INTO posts (user_id, body, image, video) VALUES (?, ?, ?, ?)')
-    .run(req.user.id, body, image, video);
+    .prepare('INSERT INTO posts (user_id, body, images, video) VALUES (?, ?, ?, ?)')
+    .run(req.user.id, body, JSON.stringify(images), video);
   const post = getPost(info.lastInsertRowid);
   notify.mentions(body, req.user.id, post.id);
   res.status(201).json({ post: serializePost(post, req.user.id) });

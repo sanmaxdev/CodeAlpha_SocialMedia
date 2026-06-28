@@ -43,10 +43,16 @@ function postCore(base, me) {
     likedByMe = !!db.prepare('SELECT 1 FROM likes WHERE post_id = ? AND user_id = ?').get(base.id, me);
     repostedByMe = !!db.prepare('SELECT 1 FROM posts WHERE repost_of = ? AND user_id = ?').get(base.id, me);
   }
+  let images = [];
+  try {
+    images = JSON.parse(base.images || '[]');
+  } catch (e) {}
+  if (!images.length && base.image) images = [base.image];
+
   return {
     id: base.id,
     body: base.body,
-    image: base.image,
+    images,
     video: base.video,
     author: userRow(base.user_id),
     likeCount,
@@ -77,11 +83,13 @@ function serializeComment(c) {
 }
 
 function postSnippet(postId) {
-  const p = db.prepare('SELECT body, image, video FROM posts WHERE id = ?').get(postId);
+  const p = db.prepare('SELECT body, image, images, video FROM posts WHERE id = ?').get(postId);
   if (!p) return '';
   if (p.body) return p.body.length > 60 ? p.body.slice(0, 60) + '...' : p.body;
   if (p.video) return 'a video';
-  if (p.image) return 'a photo';
+  let imgs = [];
+  try { imgs = JSON.parse(p.images || '[]'); } catch (e) {}
+  if (imgs.length || p.image) return 'a photo';
   return 'a post';
 }
 

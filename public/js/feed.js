@@ -2,7 +2,10 @@
   'use strict';
 
   const U = window.UI;
-  let pendingMedia = { path: '', type: '' };
+  const MAX_IMAGES = 4;
+  let pendingImages = [];
+  let pendingVideo = '';
+  let uploading = false;
 
   function composerHtml(me) {
     return `
@@ -13,8 +16,8 @@
           <div class="composer-preview" id="post-preview" hidden></div>
           <div class="composer-foot">
             <div class="composer-tools">
-              <label class="icon-btn" title="Add photo or video" style="cursor:pointer">
-                ${U.icon('image', 20)}<input type="file" id="post-file" accept="image/*,video/*" hidden />
+              <label class="icon-btn" title="Add photos or a video" style="cursor:pointer">
+                ${U.icon('image', 20)}<input type="file" id="post-file" accept="image/*,video/*" multiple hidden />
               </label>
               <span class="char-count" id="char-count">500</span>
             </div>
@@ -40,49 +43,89 @@
     });
 
     function clearMedia() {
-      pendingMedia = { path: '', type: '' };
+      pendingImages = [];
+      pendingVideo = '';
       preview.hidden = true;
       preview.innerHTML = '';
-      fileInput.value = '';
+    }
+
+    function renderPreview() {
+      if (!pendingImages.length && !pendingVideo) { preview.hidden = true; preview.innerHTML = ''; return; }
+      preview.hidden = false;
+      if (pendingVideo) {
+        preview.className = 'composer-preview as-video';
+        preview.innerHTML = `<video src="${pendingVideo}" controls preload="metadata"></video>
+          <button class="rm js-rm-video" aria-label="Remove video">${U.icon('x', 16)}</button>`;
+      } else {
+        preview.className = 'composer-preview as-grid';
+        preview.innerHTML = pendingImages
+          .map((src, i) => `<div class="cm-thumb"><img src="${src}" alt="" /><button class="rm js-rm" data-i="${i}" aria-label="Remove photo">${U.icon('x', 14)}</button></div>`)
+          .join('');
+      }
+    }
+
+    async function uploadOne(file) {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/uploads', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + window.api.getToken() },
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Upload failed.');
+      return data;
     }
 
     fileInput.addEventListener('change', async () => {
-      const file = fileInput.files[0];
-      if (!file) return;
-      const fd = new FormData();
-      fd.append('file', file);
+      const files = Array.from(fileInput.files);
+      fileInput.value = '';
+      if (!files.length || uploading) return;
+
+      const video = files.find((f) => f.type.startsWith('video/'));
+      const images = files.filter((f) => f.type.startsWith('image/'));
+      uploading = true;
       preview.hidden = false;
-      preview.innerHTML = '<div style="padding:16px;color:var(--muted)">Uploading...</div>';
+      const note = document.createElement('div');
+      note.className = 'cm-uploading';
+      note.textContent = 'Uploading...';
+      preview.appendChild(note);
       try {
-        const res = await fetch('/api/uploads', {
-          method: 'POST',
-          headers: { Authorization: 'Bearer ' + window.api.getToken() },
-          body: fd,
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Upload failed.');
-        pendingMedia = { path: data.path, type: data.type };
-        const mediaEl = data.type === 'video'
-          ? `<video src="${data.path}" controls preload="metadata" style="width:100%;max-height:320px;display:block"></video>`
-          : `<img src="${data.path}" alt="" />`;
-        preview.innerHTML = mediaEl + `<button class="rm" id="post-remove" aria-label="Remove">${U.icon('x', 16)}</button>`;
-        document.getElementById('post-remove').addEventListener('click', clearMedia);
+        if (video) {
+          const data = await uploadOne(video);
+          pendingImages = [];
+          pendingVideo = data.path;
+        } else if (images.length) {
+          pendingVideo = '';
+          const room = MAX_IMAGES - pendingImages.length;
+          if (room <= 0) { U.toast('Up to 4 photos per post.'); }
+          const take = images.slice(0, Math.max(room, 0));
+          for (const f of take) {
+            const data = await uploadOne(f);
+            if (data.type === 'image') pendingImages.push(data.path);
+          }
+          if (images.length > take.length) U.toast('Up to 4 photos per post.');
+        }
       } catch (err) {
         U.toast(err.message, 'error');
-        clearMedia();
+      } finally {
+        uploading = false;
+        renderPreview();
       }
+    });
+
+    preview.addEventListener('click', (e) => {
+      if (e.target.closest('.js-rm-video')) { pendingVideo = ''; renderPreview(); return; }
+      const rm = e.target.closest('.js-rm');
+      if (rm) { pendingImages.splice(Number(rm.dataset.i), 1); renderPreview(); }
     });
 
     submit.addEventListener('click', async () => {
       const text = body.value.trim();
-      if (!text && !pendingMedia.path) { U.toast('Write something first.'); return; }
+      if (!text && !pendingImages.length && !pendingVideo) { U.toast('Write something first.'); return; }
       submit.disabled = true;
       try {
-        const payload = {
-          body: text,
-          image: pendingMedia.type === 'image' ? pendingMedia.path : '',
-          video: pendingMedia.type === 'video' ? pendingMedia.path : '',
-        };
+        const payload = { body: text, images: pendingImages, video: pendingVideo };
         const { post } = await window.api.post('/posts', payload, true);
         body.value = '';
         body.style.height = 'auto';
