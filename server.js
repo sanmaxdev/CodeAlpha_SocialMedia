@@ -10,6 +10,9 @@ const authRoutes = require('./src/routes/auth');
 const userRoutes = require('./src/routes/users');
 const postRoutes = require('./src/routes/posts');
 const uploadRoutes = require('./src/routes/uploads');
+const messageRoutes = require('./src/routes/messages');
+const notificationRoutes = require('./src/routes/notifications');
+const streamRoutes = require('./src/routes/stream');
 
 seed();
 
@@ -22,6 +25,9 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/posts', postRoutes);
 app.use('/api/uploads', uploadRoutes);
+app.use('/api/messages', messageRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/stream', streamRoutes);
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 

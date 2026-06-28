@@ -20,13 +20,14 @@ const storage = multer.diskStorage({
 });
 const upload = multer({
   storage,
-  limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => cb(null, /^image\//.test(file.mimetype)),
+  limits: { fileSize: 50 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, /^(image|video)\//.test(file.mimetype)),
 });
 
-router.post('/', requireAuth, upload.single('image'), (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'No image received.' });
-  res.status(201).json({ path: '/uploads/' + req.file.filename });
+router.post('/', requireAuth, upload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No file received.' });
+  const type = /^video\//.test(req.file.mimetype) ? 'video' : 'image';
+  res.status(201).json({ path: '/uploads/' + req.file.filename, type });
 });
 
 module.exports = router;

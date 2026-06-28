@@ -10,36 +10,29 @@
 <body>
   <div id="app-nav"></div>
   <main class="wrap">
-    <div class="auth-wrap">
+    <div class="auth-wrap" style="max-width:560px">
       <div class="auth-card">
         <h1>Edit profile</h1>
         <p class="sub">This is how others see you on Orbit.</p>
         <div class="alert" id="s-alert"></div>
-        <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px">
-          <span id="avatar-preview"></span>
-          <label class="btn btn-outline btn-sm" style="cursor:pointer">Upload photo
-            <input type="file" id="s-file" accept="image/*" hidden />
-          </label>
+
+        <div class="cover" id="cover-preview" style="height:140px;margin-bottom:-44px"></div>
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px;padding:0 4px">
+          <span id="avatar-preview" style="border:4px solid var(--surface);border-radius:999px"></span>
+          <div style="display:flex;gap:8px">
+            <label class="btn btn-outline btn-sm" style="cursor:pointer">Photo<input type="file" id="s-avatar-file" accept="image/*" hidden /></label>
+            <label class="btn btn-outline btn-sm" style="cursor:pointer">Cover<input type="file" id="s-cover-file" accept="image/*" hidden /></label>
+          </div>
         </div>
+
         <form id="settings-form" novalidate>
-          <div class="field">
-            <label for="s-name">Name</label>
-            <input id="s-name" required />
-          </div>
-          <div class="field">
-            <label for="s-username">Username</label>
-            <input id="s-username" disabled />
-            <span class="hint">Usernames can't be changed in this demo.</span>
-          </div>
-          <div class="field">
-            <label for="s-bio">Bio</label>
-            <textarea id="s-bio" rows="3" maxlength="200" placeholder="Tell people a little about you"></textarea>
-          </div>
-          <div class="field">
-            <label for="s-avatar">Avatar URL</label>
-            <input id="s-avatar" placeholder="/uploads/... or https://..." />
-            <span class="hint">Leave blank to use your initials.</span>
-          </div>
+          <div class="field"><label for="s-name">Name</label><input id="s-name" required /></div>
+          <div class="field"><label for="s-username">Username</label><input id="s-username" disabled /><span class="hint">Usernames can't be changed in this demo.</span></div>
+          <div class="field"><label for="s-bio">Bio</label><textarea id="s-bio" rows="3" maxlength="200" placeholder="Tell people a little about you"></textarea></div>
+          <div class="field"><label for="s-location">Location</label><input id="s-location" maxlength="60" placeholder="City, country" /></div>
+          <div class="field"><label for="s-website">Website</label><input id="s-website" placeholder="yoursite.com" /></div>
+          <div class="field"><label for="s-avatar">Avatar URL</label><input id="s-avatar" placeholder="/uploads/... or https://..." /><span class="hint">Leave blank to use your initials.</span></div>
+          <div class="field"><label for="s-cover">Cover URL</label><input id="s-cover" placeholder="/uploads/... or https://..." /></div>
           <button class="btn btn-primary btn-block btn-lg" type="submit" id="s-submit">Save changes</button>
         </form>
       </div>

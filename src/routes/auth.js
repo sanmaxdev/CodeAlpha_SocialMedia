@@ -66,14 +66,16 @@ router.put('/me', requireAuth, (req, res) => {
   const name = (req.body.name || '').trim();
   const bio = (req.body.bio || '').trim();
   const avatar = (req.body.avatar || '').trim();
+  const cover = (req.body.cover || '').trim();
+  const location = (req.body.location || '').trim();
+  let website = (req.body.website || '').trim();
   if (!name) return res.status(400).json({ error: 'Name cannot be empty.' });
   if (bio.length > 200) return res.status(400).json({ error: 'Bio is limited to 200 characters.' });
+  if (location.length > 60) return res.status(400).json({ error: 'Location is too long.' });
+  if (website && !/^https?:\/\//i.test(website)) website = 'https://' + website;
 
-  db.prepare('UPDATE users SET name = ?, bio = ?, avatar = ? WHERE id = ?').run(
-    name,
-    bio,
-    avatar,
-    req.user.id
+  db.prepare('UPDATE users SET name = ?, bio = ?, avatar = ?, cover = ?, location = ?, website = ? WHERE id = ?').run(
+    name, bio, avatar, cover, location, website, req.user.id
   );
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json({ user: publicUser(user) });

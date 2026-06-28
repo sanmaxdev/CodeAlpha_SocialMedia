@@ -4,6 +4,7 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth, optionalAuth } = require('../auth');
 const { profileFor, serializePost } = require('../serialize');
+const notify = require('../notify');
 
 const router = express.Router();
 
@@ -71,10 +72,10 @@ router.post('/:username/follow', requireAuth, (req, res) => {
   const target = db.prepare('SELECT * FROM users WHERE username = ?').get(req.params.username.toLowerCase());
   if (!target) return res.status(404).json({ error: 'User not found.' });
   if (target.id === req.user.id) return res.status(400).json({ error: "You can't follow yourself." });
-  db.prepare('INSERT OR IGNORE INTO follows (follower_id, following_id) VALUES (?, ?)').run(
-    req.user.id,
-    target.id
-  );
+  const info = db
+    .prepare('INSERT OR IGNORE INTO follows (follower_id, following_id) VALUES (?, ?)')
+    .run(req.user.id, target.id);
+  if (info.changes > 0) notify.create({ userId: target.id, actorId: req.user.id, type: 'follow' });
   res.json({ profile: profileFor(target, req.user.id) });
 });
 

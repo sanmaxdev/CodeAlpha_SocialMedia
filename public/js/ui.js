@@ -44,6 +44,12 @@
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    bell: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    repost: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5 8.6 10.5"/>',
+    video: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m22 8-6 4 6 4z"/>',
+    play: '<path d="M6 4l14 8-14 8z"/>',
   };
   function icon(name, size = 20, fill = 'none') {
     return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -74,10 +80,14 @@
     const me = window.api.getUser();
     const loggedIn = window.api.isLoggedIn();
     const right = loggedIn
-      ? `<div class="acct" id="acct">
+      ? `<a class="icon-link ${active === 'notifications' ? 'active' : ''}" href="/notifications.html" title="Notifications" aria-label="Notifications">${icon('bell', 22)}<span class="nbadge" id="notif-badge" hidden></span></a>
+         <a class="icon-link ${active === 'messages' ? 'active' : ''}" href="/messages.html" title="Messages" aria-label="Messages">${icon('mail', 22)}<span class="nbadge" id="msg-badge" hidden></span></a>
+         <div class="acct" id="acct">
            <button class="acct-btn" id="acct-btn" aria-label="Account">${avatarHtml(me, 38)}</button>
            <div class="acct-menu">
              <a href="/profile.html?u=${esc(me.username)}">${icon('user', 18)} Profile</a>
+             <a href="/messages.html">${icon('mail', 18)} Messages</a>
+             <a href="/notifications.html">${icon('bell', 18)} Notifications</a>
              <a href="/settings.html">${icon('settings', 18)} Settings</a>
              <div class="sep"></div>
              <button id="logout-btn">${icon('logout', 18)} Log out</button>
@@ -104,7 +114,58 @@
       </nav>`;
 
     wireSearch();
-    if (loggedIn) wireAccount();
+    if (loggedIn) {
+      wireAccount();
+      refreshBadges();
+      initStream();
+    }
+  }
+
+  function setBadge(id, count) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (count > 0) {
+      el.textContent = count > 99 ? '99+' : count;
+      el.hidden = false;
+    } else {
+      el.hidden = true;
+    }
+  }
+  function refreshBadges() {
+    window.api.get('/notifications/unread', true).then((d) => setBadge('notif-badge', d.unread)).catch(() => {});
+    window.api.get('/messages/unread', true).then((d) => setBadge('msg-badge', d.unread)).catch(() => {});
+  }
+  function notifText(n) {
+    const who = n.actor ? n.actor.name : 'Someone';
+    const map = {
+      like: ' liked your post',
+      comment: ' commented on your post',
+      follow: ' started following you',
+      repost: ' reposted your post',
+      mention: ' mentioned you',
+    };
+    return who + (map[n.type] || ' interacted with you');
+  }
+
+  let eventSource = null;
+  function initStream() {
+    if (eventSource || !('EventSource' in window) || !window.api.isLoggedIn()) return;
+    eventSource = new EventSource('/api/stream?token=' + encodeURIComponent(window.api.getToken()));
+    eventSource.addEventListener('notification', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        setBadge('notif-badge', d.unread);
+        toast(notifText(d.notification));
+        document.dispatchEvent(new CustomEvent('orbit:notification', { detail: d }));
+      } catch (err) {}
+    });
+    eventSource.addEventListener('message', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        setBadge('msg-badge', d.unread);
+        document.dispatchEvent(new CustomEvent('orbit:message', { detail: d }));
+      } catch (err) {}
+    });
   }
 
   function logoMark() {
@@ -149,8 +210,18 @@
   }
 
   function postCard(p) {
+    const repostTag = p.repost
+      ? `<div class="repost-tag">${icon('repost', 14)} ${esc(p.repost.by.name)} reposted</div>`
+      : '';
+    let media = '';
+    if (p.video) {
+      media = `<div class="post-media"><video src="${esc(p.video)}" controls preload="metadata" playsinline></video></div>`;
+    } else if (p.image) {
+      media = `<a class="post-image" href="/post.html?id=${p.id}"><img src="${esc(p.image)}" alt="" loading="lazy" /></a>`;
+    }
     return `
       <article class="post reveal" data-id="${p.id}">
+        ${repostTag}
         <div class="post-head">
           <a href="/profile.html?u=${esc(p.author.username)}">${avatarHtml(p.author, 44)}</a>
           <div class="meta">
@@ -160,15 +231,19 @@
           ${p.mine ? `<button class="icon-btn post-menu js-del" title="Delete post" aria-label="Delete post">${icon('trash', 18)}</button>` : ''}
         </div>
         ${p.body ? `<p class="post-body">${linkify(esc(p.body))}</p>` : ''}
-        ${p.image ? `<a class="post-image" href="/post.html?id=${p.id}"><img src="${esc(p.image)}" alt="" loading="lazy" /></a>` : ''}
+        ${media}
         <div class="post-actions">
           <button class="act like js-like ${p.likedByMe ? 'on' : ''}" aria-label="Like">
             ${icon('heart', 19, p.likedByMe ? 'currentColor' : 'none')}
             <span class="like-count">${p.likeCount}</span>
           </button>
-          <a class="act comment" href="/post.html?id=${p.id}">
+          <a class="act comment" href="/post.html?id=${p.id}" aria-label="Comment">
             ${icon('comment', 19)} <span>${p.commentCount}</span>
           </a>
+          <button class="act repost js-repost ${p.repostedByMe ? 'on' : ''}" aria-label="Repost">
+            ${icon('repost', 19)} <span class="repost-count">${p.repostCount}</span>
+          </button>
+          <button class="act share js-share" aria-label="Share">${icon('share', 19)}</button>
         </div>
       </article>`;
   }
@@ -197,6 +272,37 @@
         } catch (err) {
           if (!window.api.isLoggedIn()) location.href = '/login.html';
           else toast(err.message, 'error');
+        }
+        return;
+      }
+
+      const repostBtn = e.target.closest('.js-repost');
+      if (repostBtn) {
+        if (!window.api.isLoggedIn()) { location.href = '/login.html'; return; }
+        const on = repostBtn.classList.contains('on');
+        const countEl = repostBtn.querySelector('.repost-count');
+        try {
+          const { post } = on
+            ? await window.api.del('/posts/' + id + '/repost', true)
+            : await window.api.post('/posts/' + id + '/repost', null, true);
+          repostBtn.classList.toggle('on', post.repostedByMe);
+          if (countEl) countEl.textContent = post.repostCount;
+          toast(post.repostedByMe ? 'Reposted to your profile' : 'Repost removed');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+        return;
+      }
+
+      const shareBtn = e.target.closest('.js-share');
+      if (shareBtn) {
+        const url = location.origin + '/post.html?id=' + id;
+        if (navigator.share) {
+          navigator.share({ title: 'Orbit', url }).catch(() => {});
+        } else if (navigator.clipboard) {
+          navigator.clipboard.writeText(url).then(() => toast('Link copied to clipboard')).catch(() => toast(url));
+        } else {
+          toast(url);
         }
         return;
       }
@@ -294,5 +400,6 @@
     esc, timeAgo, avatarHtml, icon, toast, renderHeader, postCard, linkify,
     initPostInteractions, observeReveals, requireLogin,
     followButton, userRowHtml, initFollow, loadSuggestions,
+    setBadge, refreshBadges,
   };
 })();

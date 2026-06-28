@@ -19,12 +19,13 @@ function publicUser(user) {
     email: user.email,
     bio: user.bio,
     avatar: user.avatar,
+    cover: user.cover,
+    location: user.location,
+    website: user.website,
   };
 }
 
-function userFromToken(req) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+function userFromJwt(token) {
   if (!token) return null;
   try {
     const payload = jwt.verify(token, JWT_SECRET);
@@ -32,6 +33,11 @@ function userFromToken(req) {
   } catch (err) {
     return null;
   }
+}
+
+function userFromToken(req) {
+  const header = req.headers.authorization || '';
+  return header.startsWith('Bearer ') ? userFromJwt(header.slice(7)) : null;
 }
 
 function requireAuth(req, res, next) {
@@ -51,4 +57,4 @@ function optionalAuth(req, res, next) {
   next();
 }
 
-module.exports = { signToken, publicUser, requireAuth, optionalAuth, JWT_SECRET };
+module.exports = { signToken, publicUser, requireAuth, optionalAuth, userFromJwt, JWT_SECRET };

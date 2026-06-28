@@ -2,7 +2,7 @@
   'use strict';
 
   const U = window.UI;
-  let pendingImage = '';
+  let pendingMedia = { path: '', type: '' };
 
   function composerHtml(me) {
     return `
@@ -10,14 +10,11 @@
         ${U.avatarHtml(me, 44)}
         <div class="composer-main">
           <textarea id="post-body" maxlength="500" placeholder="What's happening?"></textarea>
-          <div class="composer-preview" id="post-preview" hidden>
-            <img id="post-preview-img" alt="" />
-            <button class="rm" id="post-remove" aria-label="Remove image">${U.icon('x', 16)}</button>
-          </div>
+          <div class="composer-preview" id="post-preview" hidden></div>
           <div class="composer-foot">
             <div class="composer-tools">
-              <label class="icon-btn" title="Add image" style="cursor:pointer">
-                ${U.icon('image', 20)}<input type="file" id="post-file" accept="image/*" hidden />
+              <label class="icon-btn" title="Add photo or video" style="cursor:pointer">
+                ${U.icon('image', 20)}<input type="file" id="post-file" accept="image/*,video/*" hidden />
               </label>
               <span class="char-count" id="char-count">500</span>
             </div>
@@ -32,7 +29,6 @@
     const count = document.getElementById('char-count');
     const fileInput = document.getElementById('post-file');
     const preview = document.getElementById('post-preview');
-    const previewImg = document.getElementById('post-preview-img');
     const submit = document.getElementById('post-submit');
 
     body.addEventListener('input', () => {
@@ -43,11 +39,20 @@
       body.style.height = Math.min(body.scrollHeight, 240) + 'px';
     });
 
+    function clearMedia() {
+      pendingMedia = { path: '', type: '' };
+      preview.hidden = true;
+      preview.innerHTML = '';
+      fileInput.value = '';
+    }
+
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files[0];
       if (!file) return;
       const fd = new FormData();
-      fd.append('image', file);
+      fd.append('file', file);
+      preview.hidden = false;
+      preview.innerHTML = '<div style="padding:16px;color:var(--muted)">Uploading...</div>';
       try {
         const res = await fetch('/api/uploads', {
           method: 'POST',
@@ -56,32 +61,33 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Upload failed.');
-        pendingImage = data.path;
-        previewImg.src = pendingImage;
-        preview.hidden = false;
+        pendingMedia = { path: data.path, type: data.type };
+        const mediaEl = data.type === 'video'
+          ? `<video src="${data.path}" controls preload="metadata" style="width:100%;max-height:320px;display:block"></video>`
+          : `<img src="${data.path}" alt="" />`;
+        preview.innerHTML = mediaEl + `<button class="rm" id="post-remove" aria-label="Remove">${U.icon('x', 16)}</button>`;
+        document.getElementById('post-remove').addEventListener('click', clearMedia);
       } catch (err) {
         U.toast(err.message, 'error');
+        clearMedia();
       }
-    });
-
-    document.getElementById('post-remove').addEventListener('click', () => {
-      pendingImage = '';
-      preview.hidden = true;
-      fileInput.value = '';
     });
 
     submit.addEventListener('click', async () => {
       const text = body.value.trim();
-      if (!text && !pendingImage) { U.toast('Write something first.'); return; }
+      if (!text && !pendingMedia.path) { U.toast('Write something first.'); return; }
       submit.disabled = true;
       try {
-        const { post } = await window.api.post('/posts', { body: text, image: pendingImage }, true);
+        const payload = {
+          body: text,
+          image: pendingMedia.type === 'image' ? pendingMedia.path : '',
+          video: pendingMedia.type === 'video' ? pendingMedia.path : '',
+        };
+        const { post } = await window.api.post('/posts', payload, true);
         body.value = '';
         body.style.height = 'auto';
         count.textContent = '500';
-        pendingImage = '';
-        preview.hidden = true;
-        fileInput.value = '';
+        clearMedia();
         const list = document.getElementById('feed-list');
         const empty = document.getElementById('feed-empty');
         if (empty) empty.remove();

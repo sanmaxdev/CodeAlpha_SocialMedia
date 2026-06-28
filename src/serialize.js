@@ -2,8 +2,11 @@
 
 const db = require('./db');
 
+const userRow = (id) =>
+  db.prepare('SELECT name, username, avatar FROM users WHERE id = ?').get(id);
+
 function profileFor(user, currentUserId) {
-  const posts = db.prepare('SELECT COUNT(*) AS c FROM posts WHERE user_id = ?').get(user.id).c;
+  const posts = db.prepare('SELECT COUNT(*) AS c FROM posts WHERE user_id = ? AND repost_of IS NULL').get(user.id).c;
   const followers = db.prepare('SELECT COUNT(*) AS c FROM follows WHERE following_id = ?').get(user.id).c;
   const following = db.prepare('SELECT COUNT(*) AS c FROM follows WHERE follower_id = ?').get(user.id).c;
 
@@ -20,6 +23,9 @@ function profileFor(user, currentUserId) {
     username: user.username,
     bio: user.bio,
     avatar: user.avatar,
+    cover: user.cover,
+    location: user.location,
+    website: user.website,
     createdAt: user.created_at,
     counts: { posts, followers, following },
     isFollowing,
@@ -27,38 +33,85 @@ function profileFor(user, currentUserId) {
   };
 }
 
-function serializePost(p, currentUserId) {
-  const author = db
-    .prepare('SELECT name, username, avatar FROM users WHERE id = ?')
-    .get(p.user_id);
-  const likeCount = db.prepare('SELECT COUNT(*) AS c FROM likes WHERE post_id = ?').get(p.id).c;
-  const commentCount = db
-    .prepare('SELECT COUNT(*) AS c FROM comments WHERE post_id = ?')
-    .get(p.id).c;
+function postCore(base, me) {
+  const likeCount = db.prepare('SELECT COUNT(*) AS c FROM likes WHERE post_id = ?').get(base.id).c;
+  const commentCount = db.prepare('SELECT COUNT(*) AS c FROM comments WHERE post_id = ?').get(base.id).c;
+  const repostCount = db.prepare('SELECT COUNT(*) AS c FROM posts WHERE repost_of = ?').get(base.id).c;
   let likedByMe = false;
-  if (currentUserId) {
-    likedByMe = !!db
-      .prepare('SELECT 1 FROM likes WHERE post_id = ? AND user_id = ?')
-      .get(p.id, currentUserId);
+  let repostedByMe = false;
+  if (me) {
+    likedByMe = !!db.prepare('SELECT 1 FROM likes WHERE post_id = ? AND user_id = ?').get(base.id, me);
+    repostedByMe = !!db.prepare('SELECT 1 FROM posts WHERE repost_of = ? AND user_id = ?').get(base.id, me);
   }
   return {
-    id: p.id,
-    body: p.body,
-    image: p.image,
-    createdAt: p.created_at,
-    author,
+    id: base.id,
+    body: base.body,
+    image: base.image,
+    video: base.video,
+    author: userRow(base.user_id),
     likeCount,
     commentCount,
+    repostCount,
     likedByMe,
-    mine: !!currentUserId && currentUserId === p.user_id,
+    repostedByMe,
+    mine: !!me && me === base.user_id,
   };
 }
 
-function serializeComment(c) {
-  const author = db
-    .prepare('SELECT name, username, avatar FROM users WHERE id = ?')
-    .get(c.user_id);
-  return { id: c.id, body: c.body, createdAt: c.created_at, author, userId: c.user_id };
+function serializePost(p, me) {
+  if (p.repost_of) {
+    const base = db.prepare('SELECT * FROM posts WHERE id = ?').get(p.repost_of);
+    if (!base) return null;
+    const core = postCore(base, me);
+    return {
+      ...core,
+      createdAt: p.created_at,
+      repost: { by: userRow(p.user_id), mine: !!me && me === p.user_id, id: p.id },
+    };
+  }
+  return { ...postCore(p, me), createdAt: p.created_at, repost: null };
 }
 
-module.exports = { profileFor, serializePost, serializeComment };
+function serializeComment(c) {
+  return { id: c.id, body: c.body, createdAt: c.created_at, author: userRow(c.user_id), userId: c.user_id };
+}
+
+function postSnippet(postId) {
+  const p = db.prepare('SELECT body, image, video FROM posts WHERE id = ?').get(postId);
+  if (!p) return '';
+  if (p.body) return p.body.length > 60 ? p.body.slice(0, 60) + '...' : p.body;
+  if (p.video) return 'a video';
+  if (p.image) return 'a photo';
+  return 'a post';
+}
+
+function serializeNotification(n) {
+  return {
+    id: n.id,
+    type: n.type,
+    actor: userRow(n.actor_id),
+    postId: n.post_id || null,
+    postSnippet: n.post_id ? postSnippet(n.post_id) : '',
+    createdAt: n.created_at,
+    read: !!n.read_at,
+  };
+}
+
+function serializeMessage(m, me) {
+  return {
+    id: m.id,
+    body: m.body,
+    createdAt: m.created_at,
+    mine: m.sender_id === me,
+    read: !!m.read_at,
+  };
+}
+
+module.exports = {
+  userRow,
+  profileFor,
+  serializePost,
+  serializeComment,
+  serializeNotification,
+  serializeMessage,
+};
