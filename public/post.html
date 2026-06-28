@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Post - Orbit</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='6' fill='%232f6feb'/><ellipse cx='16' cy='16' rx='13' ry='6' fill='none' stroke='%232f6feb' stroke-width='2.5' transform='rotate(28 16 16)'/></svg>" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="app-nav"></div>
+  <main class="wrap">
+    <div class="layout single">
+      <div class="col-main">
+        <a class="btn btn-ghost btn-sm" href="/feed.html" style="margin-bottom:12px">← Back</a>
+        <div id="post-root"></div>
+        <div class="panel" style="margin-top:4px">
+          <h3 style="font-size:1.05rem;margin-bottom:6px">Comments</h3>
+          <form id="comment-form" class="comment-form">
+            <input type="text" maxlength="300" placeholder="Write a comment" aria-label="Write a comment" />
+            <button class="btn btn-primary" type="submit">Reply</button>
+          </form>
+          <div id="comments"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/post.js"></script>
+</body>
+</html>
