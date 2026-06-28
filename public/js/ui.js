@@ -129,6 +129,7 @@
       el.textContent = count > 99 ? '99+' : count;
       el.hidden = false;
     } else {
+      el.textContent = '';
       el.hidden = true;
     }
   }
